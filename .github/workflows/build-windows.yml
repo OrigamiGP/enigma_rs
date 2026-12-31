@@ -1,0 +1,44 @@
+name: Build Windows x64 (WGPU + CPU)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ensure Rust toolchain
+        shell: pwsh
+        run: |
+          rustup show
+          rustc --version
+          cargo --version
+
+      - name: Build enigma-rs (wgpu + cpu)
+        shell: pwsh
+        run: |
+          cargo build --release --no-default-features --features wgpu
+          Get-Item target\release\enigma-rs.exe | Select-Object Name, Length
+
+      - name: Package zip
+        shell: pwsh
+        run: |
+          Compress-Archive -Path target\release\enigma-rs.exe -DestinationPath enigma-rs-win64-wgpu.zip -Force
+          Get-Item enigma-rs-win64-wgpu.zip | Select-Object Name, Length
+
+      - name: Publish Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "win64-wgpu"
+          if (gh release view $tag 2>$null) {
+            gh release upload $tag target\release\enigma-rs.exe enigma-rs-win64-wgpu.zip --clobber
+          } else {
+            gh release create $tag target\release\enigma-rs.exe enigma-rs-win64-wgpu.zip --title "enigma-rs Windows x64 (WGPU + CPU)" --notes "Built on windows-latest with --no-default-features --features wgpu"
+          }
